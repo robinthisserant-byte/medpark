@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   ClipboardList, CalendarDays, Boxes, Truck, Calendar, Plus, Archive,
   Search, ScanLine, ChevronDown, ChevronRight, X, FileText, QrCode,
@@ -199,6 +199,94 @@ function QrFake({ code, px = 88 }) {
       <rect x={0} y={0} width={size} height={size} fill="white" />
       {rects}
     </svg>
+  );
+}
+
+/* ---------- Scan caméra (QR + code-barres) ---------- */
+// Code "physique" d'un produit : son code-barres/QR personnalisé, sinon son identifiant.
+const produitCode = (p) => (p && (p.codeBarre || p.id)) || "";
+// Retrouve un produit à partir d'un code scanné (code perso, identifiant, n° parc ou n° série).
+function matchProduit(products, scanned) {
+  const s = String(scanned || "").trim().toLowerCase();
+  if (!s) return null;
+  return products.find((p) => [p.codeBarre, p.id, p.numParc, p.numSerie]
+    .filter(Boolean).some((v) => String(v).trim().toLowerCase() === s)) || null;
+}
+
+// Charge la librairie de scan (html5-qrcode) une seule fois, depuis le CDN.
+let _qrLibPromise = null;
+function loadQrLib() {
+  if (typeof window !== "undefined" && window.Html5Qrcode) return Promise.resolve();
+  if (_qrLibPromise) return _qrLibPromise;
+  _qrLibPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { _qrLibPromise = null; reject(new Error("Lecteur de code indisponible (connexion ?).")); };
+    document.head.appendChild(s);
+  });
+  return _qrLibPromise;
+}
+
+// Fenêtre de scan : ouvre la caméra, lit un QR ou un code-barres, renvoie le texte.
+function CameraScanner({ open, onClose, onResult, title = "Scanner un code" }) {
+  const [err, setErr] = useState("");
+  const [starting, setStarting] = useState(true);
+  const [manual, setManual] = useState("");
+  const instRef = useRef(null);
+  const regionId = "qr-reader-region";
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setErr(""); setStarting(true); setManual("");
+    loadQrLib().then(() => {
+      if (cancelled) return;
+      const inst = new window.Html5Qrcode(regionId, { verbose: false });
+      instRef.current = inst;
+      return inst.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 230, height: 230 } },
+        (decoded) => {
+          if (cancelled) return;
+          cancelled = true;
+          try { inst.stop().then(() => inst.clear()).catch(() => {}); } catch (e) {}
+          onResult(String(decoded).trim());
+        },
+        () => {},
+      ).then(() => { if (!cancelled) setStarting(false); });
+    }).catch((e) => { if (!cancelled) { setErr(e.message || "Caméra indisponible."); setStarting(false); } });
+    return () => {
+      cancelled = true;
+      const inst = instRef.current;
+      if (inst) { try { inst.stop().then(() => inst.clear()).catch(() => {}); } catch (e) {} }
+      instRef.current = null;
+    };
+  }, [open]);
+
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-4">
+      <div className="w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+          <h3 className="text-base font-semibold text-slate-800">{title}</h3>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={18} /></button>
+        </div>
+        <div className="p-4">
+          <div id={regionId} className="mx-auto w-full overflow-hidden rounded-lg bg-slate-900" style={{ minHeight: 230 }} />
+          {starting && !err && <p className="mt-3 text-center text-sm text-slate-500">Démarrage de la caméra… autorisez l'accès si demandé.</p>}
+          {err && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{err} Saisissez le code à la main ci-dessous.</p>}
+          <div className="mt-4">
+            <div className="mb-1 text-xs font-medium text-slate-500">Ou saisir le code manuellement</div>
+            <div className="flex gap-2">
+              <input value={manual} onChange={(e) => setManual(e.target.value)} onKeyDown={(e) => e.key === "Enter" && manual.trim() && onResult(manual.trim())} className={`${inputCls} plex-mono`} placeholder="Code…" />
+              <button disabled={!manual.trim()} onClick={() => manual.trim() && onResult(manual.trim())} className="shrink-0 rounded-lg bg-teal-700 px-3 text-sm font-medium text-white enabled:hover:bg-teal-800 disabled:opacity-40">OK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -622,25 +710,15 @@ function ResList({ notify, go, onEditDraft }) {
         </div>
       )}
 
-      {/* scan modal */}
-      <Modal open={scanOpen} onClose={() => setScanOpen(false)} title="Scanner un code-barres">
-        <p className="mb-4 text-sm text-slate-500">Simulez un scan : sélectionnez le matériel pour ouvrir sa réservation en cours.</p>
-        <div className="grid grid-cols-2 gap-2">
-          {store.products.filter((p) => !p.archived).map((p) => (
-            <button key={p.id} onClick={() => {
-              const res = store.reservations.find((r) => !r.archived && r.product === p.id);
-              setScanOpen(false);
-              if (res) setDetail(res); else notify(`Aucune réservation en cours pour ${p.name}.`);
-            }} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm hover:border-teal-300 hover:bg-teal-50">
-              <ScanLine size={15} className="text-teal-600" />
-              <span className="min-w-0">
-                <span className="block truncate font-medium text-slate-700">{p.name}</span>
-                <span className="plex-mono block text-[11px] text-slate-400">{p.id}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </Modal>
+      {/* scan caméra */}
+      <CameraScanner open={scanOpen} onClose={() => setScanOpen(false)} title="Scanner un matériel"
+        onResult={(code) => {
+          setScanOpen(false);
+          const p = matchProduit(store.products.filter((x) => !x.archived), code);
+          if (!p) { notify("Aucun matériel ne correspond à ce code."); return; }
+          const res = store.reservations.find((r) => !r.archived && !r.brouillon && r.product === p.id);
+          if (res) setDetail(res); else notify(`${p.name} : aucune réservation en cours.`);
+        }} />
 
       {/* detail */}
       <ResDetail res={detail} onClose={() => setDetail(null)} onEnd={endReservation} onArchive={archiveReservation} store={store} helpers={helpers} />
@@ -1099,6 +1177,7 @@ function Agenda({ archived, notify }) {
   const [cal, setCal] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [filterProducts, setFilterProducts] = useState([]);
   const [statusFilter, setStatusFilter] = useState("tous");
+  const [scanOpen, setScanOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -1132,6 +1211,7 @@ function Agenda({ archived, notify }) {
         sub="Vue d'ensemble des disponibilités du parc." />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <button onClick={() => setScanOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"><ScanLine size={15} className="text-teal-600" /> Scanner</button>
         <Filter size={15} className="text-slate-400" />
         {products.filter((p) => !p.archived).map((p) => (
           <button key={p.id} onClick={() => toggleProduct(p.id)}
@@ -1151,6 +1231,19 @@ function Agenda({ archived, notify }) {
           </select>
         )}
       </div>
+
+      <CameraScanner open={scanOpen} onClose={() => setScanOpen(false)} title="Scanner un matériel"
+        onResult={(code) => {
+          setScanOpen(false);
+          const p = matchProduit(products, code);
+          if (!p) { notify("Aucun matériel ne correspond à ce code."); return; }
+          setFilterProducts([p.id]);
+          const mine = reservations.filter((r) => r.product === p.id && !r.archived && !r.brouillon && r.start);
+          const next = mine.filter((r) => r.end >= TODAY).sort((a, b) => a.start.localeCompare(b.start))[0]
+            || mine.sort((a, b) => b.start.localeCompare(a.start))[0];
+          if (next && next.start) { const d = parseISO(next.start); setCal({ y: d.getFullYear(), m: d.getMonth() }); }
+          notify(next ? `${p.name} : réservation du ${fmtFR(next.start)}.` : `${p.name} : aucune réservation.`);
+        }} />
 
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="mb-3 flex items-center justify-between">
@@ -1194,8 +1287,9 @@ function TiersMateriel({ notify }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [codeFor, setCodeFor] = useState(null);
-  const emptyForm = { name: "", numParc: "", numSerie: "", prix: "", category: "Fauteuil roulant", sub: "", parts: "", linked: [], warehouse: "", photo: null, pdf: null };
+  const emptyForm = { name: "", numParc: "", numSerie: "", codeBarre: "", prix: "", category: "Fauteuil roulant", sub: "", parts: "", linked: [], warehouse: "", photo: null, pdf: null };
   const [f, setF] = useState(emptyForm);
+  const [scanField, setScanField] = useState(false);
   const [q, setQ] = useState("");
   const [catFilter, setCatFilter] = useState("");
   const [vue, setVue] = useState("parc");            // parc | brouillons
@@ -1234,7 +1328,7 @@ function TiersMateriel({ notify }) {
   const openNew = () => { setEditing(null); setF(emptyForm); setOpen(true); };
   const openEdit = (p) => {
     setEditing(p);
-    setF({ name: p.name, numParc: p.numParc || "", numSerie: p.numSerie || "", prix: p.prix || "",
+    setF({ name: p.name, numParc: p.numParc || "", numSerie: p.numSerie || "", codeBarre: p.codeBarre || "", prix: p.prix || "",
       category: p.category, sub: p.sub || "", parts: (p.parts || []).join(", "), linked: p.linked || [],
       warehouse: p.warehouse, photo: p.photo || null, pdf: p.pdf || null });
     setOpen(true);
@@ -1242,7 +1336,7 @@ function TiersMateriel({ notify }) {
 
   const submit = async (asDraft = false) => {
     const fields = {
-      name: f.name, numParc: f.numParc, numSerie: f.numSerie, prix: f.prix,
+      name: f.name, numParc: f.numParc, numSerie: f.numSerie, codeBarre: f.codeBarre, prix: f.prix,
       category: f.category, sub: f.sub || (SUBS[f.category]?.[0] ?? ""),
       parts: f.parts.split(",").map((x) => x.trim()).filter(Boolean), linked: f.linked, warehouse: f.warehouse, photo: f.photo, pdf: f.pdf,
       brouillon: asDraft,
@@ -1414,6 +1508,14 @@ function TiersMateriel({ notify }) {
           </div>
           <Field label="Numéro de parc"><input value={f.numParc} onChange={(e) => set("numParc", e.target.value)} className={`${inputCls} plex-mono`} placeholder="ex : P-0428" /></Field>
           <Field label="Numéro de série"><input value={f.numSerie} onChange={(e) => set("numSerie", e.target.value)} className={`${inputCls} plex-mono`} placeholder="ex : SN-99A21" /></Field>
+          <div className="sm:col-span-2">
+            <Field label="Code-barres / QR existant" hint="Laissez vide pour générer un code. Ou scannez / collez une étiquette déjà posée sur le matériel.">
+              <div className="flex gap-2">
+                <input value={f.codeBarre} onChange={(e) => set("codeBarre", e.target.value)} className={`${inputCls} plex-mono`} placeholder="Scanner ou saisir un code existant…" />
+                <button type="button" onClick={() => setScanField(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"><ScanLine size={15} className="text-teal-600" /> Scanner</button>
+              </div>
+            </Field>
+          </div>
           <Field label="Catégorie">
             <select value={f.category} onChange={(e) => set("category", e.target.value) || set("sub", "")} className={inputCls}>
               {Object.keys(SUBS).map((c) => <option key={c} value={c}>{c}</option>)}
@@ -1471,17 +1573,21 @@ function TiersMateriel({ notify }) {
           <div className="flex flex-col items-center gap-4 text-center">
             <div className="font-semibold text-slate-800">{codeFor.name}</div>
             <div className="flex items-center gap-6 rounded-xl border border-slate-200 p-5">
-              <QrFake code={codeFor.id} />
+              <QrFake code={produitCode(codeFor)} />
               <div className="w-40">
-                <Barcode code={codeFor.id} />
-                <div className="plex-mono mt-1 text-xs tracking-widest text-slate-600">{codeFor.id}</div>
+                <Barcode code={produitCode(codeFor)} />
+                <div className="plex-mono mt-1 text-xs tracking-widest text-slate-600">{produitCode(codeFor)}</div>
               </div>
             </div>
-            <p className="text-xs text-slate-400">Le scan de ce code redirige vers la fiche produit et sa réservation en cours.</p>
+            <p className="text-xs text-slate-400">{codeFor.codeBarre ? "Code-barres existant associé à ce matériel." : "Le scan de ce code ouvre la fiche produit et sa réservation en cours."}</p>
             <button onClick={() => window.print()} className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900">Imprimer</button>
           </div>
         )}
       </Modal>
+
+      {/* scan d'un code existant pour l'associer au matériel */}
+      <CameraScanner open={scanField} onClose={() => setScanField(false)} title="Scanner le code du matériel"
+        onResult={(code) => { set("codeBarre", code); setScanField(false); notify("Code associé au matériel."); }} />
     </div>
   );
 }
@@ -1798,6 +1904,7 @@ function TiersArchive({ notify }) {
 function Inventaire({ notify }) {
   const [whFilter, setWhFilter] = useState("");
   const [q, setQ] = useState("");
+  const [scanOpen, setScanOpen] = useState(false);
   const [correct, setCorrect] = useState(null);
   const [newWh, setNewWh] = useState("");
 
@@ -1843,13 +1950,23 @@ function Inventaire({ notify }) {
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un matériel (nom, n° parc, catégorie…)" className={`${inputCls} pl-9`} />
         </div>
+        <button onClick={() => setScanOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><ScanLine size={16} className="text-teal-600" /> Scanner</button>
         <Filter size={15} className="text-slate-400" />
         <span className="text-sm text-slate-500">Entrepôt :</span>
         <select value={whFilter} onChange={(e) => setWhFilter(e.target.value)} className={`${inputCls} w-auto`}>
           <option value="">Tous</option>
           {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>
+        {q && <button onClick={() => setQ("")} className="text-xs text-slate-400 underline hover:text-slate-600">effacer</button>}
       </div>
+      <CameraScanner open={scanOpen} onClose={() => setScanOpen(false)} title="Scanner un matériel"
+        onResult={(code) => {
+          setScanOpen(false);
+          const p = matchProduit(allProducts, code);
+          if (!p) { notify("Aucun matériel ne correspond à ce code."); return; }
+          setQ(p.numParc || p.name); setWhFilter("");
+          notify(`${p.name} — ${p.warehouse ? "rangé dans " + (allWarehouses.find((w) => w.id === p.warehouse)?.name || "?") : "sans entrepôt"}.`);
+        }} />
 
       <div className="space-y-6">
         {shown.map((wh) => {
@@ -2119,6 +2236,8 @@ function Magasinier({ notify }) {
   const [typeFilter, setTypeFilter] = useState("");
   const [whFilter, setWhFilter] = useState("");
   const [q, setQ] = useState("");
+  const [sortDir, setSortDir] = useState("asc");
+  const [scanOpen, setScanOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -2146,7 +2265,7 @@ function Magasinier({ notify }) {
     moves.push({ type: "Livraison", product: r.product, fromWh: r.warehouse, from: whName(r.warehouse), to: patientName(r.patient), date: r.start });
     moves.push({ type: "Retour", product: r.product, fromWh: null, from: patientName(r.patient), to: whName(r.returnWh || r.warehouse), date: r.end });
   });
-  let list = moves.sort((a, b) => a.date.localeCompare(b.date));
+  let list = moves.sort((a, b) => sortDir === "asc" ? (a.date || "").localeCompare(b.date || "") : (b.date || "").localeCompare(a.date || ""));
   if (typeFilter) list = list.filter((m) => m.type === typeFilter);
   if (whFilter) list = list.filter((m) => m.fromWh === whFilter);
   const tq = q.trim().toLowerCase();
@@ -2166,6 +2285,7 @@ function Magasinier({ notify }) {
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher (matériel, n° parc, lieu…)" className={`${inputCls} pl-9`} />
         </div>
+        <button onClick={() => setScanOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><ScanLine size={16} className="text-teal-600" /> Scanner</button>
         <Filter size={15} className="text-slate-400" />
         <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={`${inputCls} w-auto`}>
           <option value="">Tous les types</option>
@@ -2177,7 +2297,20 @@ function Magasinier({ notify }) {
           <option value="">Tout entrepôt de départ</option>
           {store.warehouses.filter((w) => !w.archived && !w.brouillon).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>
+        <select value={sortDir} onChange={(e) => setSortDir(e.target.value)} className={`${inputCls} w-auto`}>
+          <option value="asc">Date ↑ (plus ancienne)</option>
+          <option value="desc">Date ↓ (plus récente)</option>
+        </select>
+        {q && <button onClick={() => setQ("")} className="text-xs text-slate-400 underline hover:text-slate-600">effacer</button>}
       </div>
+      <CameraScanner open={scanOpen} onClose={() => setScanOpen(false)} title="Scanner un matériel"
+        onResult={(code) => {
+          setScanOpen(false);
+          const p = matchProduit(products, code);
+          if (!p) { notify("Aucun matériel ne correspond à ce code."); return; }
+          setQ(p.numParc || p.name);
+          notify(`Mouvements de ${p.name} affichés.`);
+        }} />
 
       {list.length === 0 ? (
         <Empty icon={Truck} msg="Aucun mouvement à préparer." />
@@ -2624,6 +2757,7 @@ function Transport({ notify, archived }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ product: "", from: "", to: "", date: "" });
   const [fromFilter, setFromFilter] = useState("");
+  const [sortDir, setSortDir] = useState("asc");
 
   const [products, setProducts] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
@@ -2702,7 +2836,8 @@ function Transport({ notify, archived }) {
   };
 
   const visibleSuggestions = fromFilter ? suggestions.filter((s) => s.from === fromFilter) : suggestions;
-  const rows = transfers.filter((t) => t.archived === archived && (!fromFilter || t.from === fromFilter));
+  const rows = transfers.filter((t) => t.archived === archived && (!fromFilter || t.from === fromFilter))
+    .sort((a, b) => sortDir === "asc" ? (a.date || "").localeCompare(b.date || "") : (b.date || "").localeCompare(a.date || ""));
 
   return (
     <div>
@@ -2716,6 +2851,11 @@ function Transport({ notify, archived }) {
         <select value={fromFilter} onChange={(e) => setFromFilter(e.target.value)} className={`${inputCls} w-auto`}>
           <option value="">Tous</option>
           {store.warehouses.filter((w) => !w.archived).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+        </select>
+        <span className="text-sm text-slate-500">Tri :</span>
+        <select value={sortDir} onChange={(e) => setSortDir(e.target.value)} className={`${inputCls} w-auto`}>
+          <option value="asc">Date ↑ (plus ancienne)</option>
+          <option value="desc">Date ↓ (plus récente)</option>
         </select>
         {fromFilter && <button onClick={() => setFromFilter("")} className="text-xs text-slate-400 underline hover:text-slate-600">réinitialiser</button>}
       </div>
