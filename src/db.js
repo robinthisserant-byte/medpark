@@ -6,8 +6,11 @@ const ALL_SECTIONS = ["reservations", "agenda", "tiers", "inventaire", "maintena
 // Établissement de l'utilisateur connecté (rempli au login). Sert à ne montrer
 // que les données de SON entreprise. null pour l'admin (qui ne liste pas ces données).
 let _etbId = null;
+let _etbName = "";
 // Ajoute le filtre "mon établissement" à une requête, quand on en a un.
 function scope(q) { return _etbId ? q.eq("etablissement_id", _etbId) : q; }
+// Nom de l'entreprise connectée (mémorisé au chargement du profil) — pour les en-têtes de documents.
+export function getEtablissementName() { return _etbName; }
 
 /* ------------------------------------------------------------------ *
  *  AUTHENTIFICATION (connexion réelle par email + mot de passe).
@@ -65,6 +68,7 @@ export async function getMyProfile() {
       .from("etablissements").select("nom").eq("id", membre.etablissement_id).maybeSingle();
     establishmentName = (etb && etb.nom) || "";
   }
+  _etbName = establishmentName;
   return { user, membre: membre || null, establishmentName };
 }
 
