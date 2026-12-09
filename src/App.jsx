@@ -3504,7 +3504,9 @@ function LoginScreen({ onAuthed }) {
             from_name: "MedPark",
             Entreprise: dem.entreprise, Dirigeant: dem.dirigeant,
             Email: dem.email, Telephone: dem.telephone,
-            "Nombre d'acces souhaites": dem.nbAcces, Message: dem.message,
+            "Nombre d'acces souhaites": dem.nbAcces,
+            "Tarif estime": (1200 + 150 * dem.nbAcces).toLocaleString("fr-FR") + " EUR/an (1200 + " + dem.nbAcces + " x 150)",
+            Message: dem.message,
           }),
         });
       } catch (e) { /* email best-effort */ }
@@ -3554,7 +3556,19 @@ function LoginScreen({ onAuthed }) {
                     <span className="font-medium text-slate-600">Qu'est-ce qu'un accès ?</span> Un accès est un code personnel qui permet à une personne d'utiliser le logiciel (le dirigeant, un magasinier, un commercial…). Chaque personne a le sien. Indiquez le nombre de personnes qui s'en serviront — nous pourrons l'ajuster ensemble.
                   </div>
                 </Field>
-                <Field label="Message (facultatif)"><textarea value={dem.message} onChange={(e) => setD("message", e.target.value)} rows={2} className={inputCls} placeholder="Votre besoin, vos questions…" /></Field>
+                <div className="rounded-lg border border-teal-100 bg-teal-50/60 px-3 py-2.5 text-xs leading-relaxed text-slate-600">
+                  <div className="font-semibold text-teal-800">Tarif</div>
+                  <div className="mt-0.5">Licence : 1 200 € / an, puis 150 € par accès / an.</div>
+                  <div className="mt-1.5 flex items-center justify-between border-t border-teal-100 pt-1.5">
+                    <span>Pour {dem.nbAcces} accès :</span>
+                    <span className="text-sm font-semibold text-teal-800">{(1200 + 150 * dem.nbAcces).toLocaleString("fr-FR")} € / an</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">1 200 € + {dem.nbAcces} × 150 € = {(1200 + 150 * dem.nbAcces).toLocaleString("fr-FR")} € · tarif indicatif, confirmé ensemble.</div>
+                </div>
+                <Field label="Message (facultatif)">
+                  <p className="mb-1.5 text-xs font-semibold text-rose-600">Merci d'indiquer le mot de passe souhaité ainsi que le code du premier accès souhaité, afin que je puisse créer le compte et vous les communiquer en retour, avec les codes d'accès du compte.</p>
+                  <textarea value={dem.message} onChange={(e) => setD("message", e.target.value)} rows={3} className={inputCls} placeholder="Mot de passe souhaité, code du premier accès souhaité, et toute question…" />
+                </Field>
                 {error && <p className="text-sm text-rose-600">{error}</p>}
                 <button onClick={submit} disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white enabled:hover:bg-teal-800 disabled:opacity-40"><Send size={15} /> {busy ? "Envoi…" : "Envoyer ma demande"}</button>
               </>
