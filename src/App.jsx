@@ -537,6 +537,92 @@ function MainApp({ store, setStore, access, mode, onExit }) {
   );
 }
 
+/* ---------- Documents PDF (fiche réparation, inventaire, bon de livraison) ---------- */
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const SHEET_STYLES = `
+*{box-sizing:border-box}
+body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1e293b;margin:0;padding:28px;font-size:13px;line-height:1.45}
+.hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f766e;padding-bottom:12px;margin-bottom:20px}
+.co{font-size:18px;font-weight:700;color:#0f766e}
+.doc{font-size:15px;font-weight:600;margin-top:2px}
+.meta{text-align:right;color:#64748b;font-size:12px}
+h2.sec{font-size:14px;margin:22px 0 8px;color:#0f172a;border-left:3px solid #0f766e;padding-left:8px}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+thead th{background:#f1f5f9;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:#475569}
+.card{border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:12px;page-break-inside:avoid}
+.card-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:#0f766e;color:#fff;font-size:12px;font-weight:700}
+.card-h .title{font-weight:700;font-size:14px}
+.tag{margin-left:auto;font-family:monospace;font-size:11px;background:#f1f5f9;padding:2px 8px;border-radius:999px;color:#475569}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
+.lbl{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.03em;color:#94a3b8;margin-bottom:1px}
+.motif{margin-top:8px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:8px 10px}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px}
+.sign .line{border-top:1px solid #94a3b8;padding-top:4px;font-size:11px;color:#64748b;margin-top:46px}
+.foot{margin-top:26px;font-size:11px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:8px}
+.empty{color:#94a3b8}
+@media print{body{padding:0}@page{margin:16mm}}
+`;
+function sheetHeader(title, sub) {
+  const co = esc(db.getEtablissementName() || "MedPark");
+  return `<div class="hdr"><div><div class="co">${co}</div><div class="doc">${esc(title)}</div></div><div class="meta">Édité le ${fmtFR(TODAY)}${sub ? `<br>${esc(sub)}` : ""}</div></div>`;
+}
+function openPrintSheet(title, inner) {
+  const w = window.open("", "_blank");
+  if (!w) return false;
+  w.document.open();
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${SHEET_STYLES}</style></head><body>${inner}<scr` + `ipt>window.addEventListener('load',function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);});</scr` + `ipt></body></html>`);
+  w.document.close();
+  return true;
+}
+function printFicheReparation(items, whName) {
+  const cards = items.map((p, i) => `
+    <div class="card">
+      <div class="card-h"><span class="num">${i + 1}</span><span class="title">${esc(p.name)}</span>${p.numParc ? `<span class="tag">N° ${esc(p.numParc)}</span>` : ""}</div>
+      <div class="grid2">
+        <div><span class="lbl">Catégorie</span>${esc(p.category || "—")}${p.sub ? ` · ${esc(p.sub)}` : ""}</div>
+        <div><span class="lbl">Emplacement</span>${esc(whName(p.warehouse) || "—")}</div>
+        <div><span class="lbl">N° de série</span>${esc(p.numSerie || "—")}</div>
+        <div><span class="lbl">Code</span><span style="font-family:monospace">${esc(p.codeBarre || p.id)}</span></div>
+      </div>
+      <div class="motif"><span class="lbl">Motif de la réparation</span>${esc(p.motifMaint || "Non précisé")}</div>
+      <div class="sign"><div class="line">Travaux effectués / pièces changées</div><div class="line">Technicien · date</div></div>
+    </div>`).join("");
+  const inner = sheetHeader("Fiche de réparation", `${items.length} matériel(s) à réparer`) + (items.length ? cards : `<p class="empty">Aucun matériel en réparation.</p>`);
+  openPrintSheet("Fiche de réparation — MedPark", inner);
+}
+function printInventaire(products, warehouses) {
+  const whName = (id) => warehouses.find((w) => w.id === id)?.name || "—";
+  const groups = warehouses.map((w) => ({ name: w.name, items: products.filter((p) => p.warehouse === w.id) }));
+  const orphan = products.filter((p) => !p.warehouse || !warehouses.some((w) => w.id === p.warehouse));
+  if (orphan.length) groups.push({ name: "Sans entrepôt", items: orphan });
+  const section = (g) => `
+    <h2 class="sec">${esc(g.name)} — ${g.items.length} matériel(s)</h2>
+    ${g.items.length ? `<table><thead><tr><th>Nom</th><th>N° parc</th><th>Catégorie</th><th>État</th></tr></thead><tbody>
+      ${g.items.map((p) => `<tr><td>${esc(p.name)}</td><td style="font-family:monospace">${esc(p.numParc || "—")}</td><td>${esc(p.category || "—")}${p.sub ? ` · ${esc(p.sub)}` : ""}</td><td>${p.maintStatus === "reparation" ? "En réparation" : "En service"}</td></tr>`).join("")}
+      </tbody></table>` : `<p class="empty">Vide.</p>`}`;
+  const inner = sheetHeader("Inventaire du parc", `${products.length} matériel(s) · ${warehouses.length} entrepôt(s)`)
+    + groups.map(section).join("")
+    + `<div class="foot">Total : ${products.length} matériel(s) répartis sur ${warehouses.length} entrepôt(s).</div>`;
+  openPrintSheet("Inventaire — MedPark", inner);
+}
+function printBonLivraison(res, prod, pat, helpers, signature) {
+  const { productName, patientName, whName } = helpers;
+  const inner = sheetHeader("Bon de livraison", `Réf. ${res.id}`) + `
+    <table>
+      <tr><th style="width:38%">Matériel</th><td>${esc(productName(res.product))}</td></tr>
+      <tr><th>N° de parc · série</th><td style="font-family:monospace">${esc(prod?.numParc || "—")} · ${esc(prod?.numSerie || "—")}</td></tr>
+      <tr><th>Livré à</th><td>${esc(patientName(res.patient))}${pat?.address ? ` — ${esc(pat.address)}` : ""}</td></tr>
+      <tr><th>Lieu de retrait</th><td>${esc(whName(res.warehouse))}</td></tr>
+      <tr><th>Période de location</th><td>${fmtFR(res.start)} → ${fmtFR(res.end)}</td></tr>
+      <tr><th>Retour prévu</th><td>${esc(res.returnWh ? whName(res.returnWh) : whName(res.warehouse))}</td></tr>
+      ${res.note ? `<tr><th>Note</th><td>${esc(res.note)}</td></tr>` : ""}
+    </table>
+    <div class="sign"><div class="line">Signature livreur</div><div class="line">Signature client${signature ? `<br><img src="${signature}" style="max-height:70px;margin-top:4px"/>` : ""}</div></div>`;
+  openPrintSheet("Bon de livraison — MedPark", inner);
+}
+
 /* ---------- header bits ---------- */
 function PageTitle({ title, sub, action }) {
   return (
@@ -827,7 +913,7 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
           </div>
         </div>
         <div className="mt-4 flex justify-end">
-          <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={15} /> Imprimer / Enregistrer en PDF</button>
+          <button onClick={() => printBonLivraison(res, prod, pat, helpers)} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={15} /> Générer le PDF</button>
         </div>
       </Modal>
     </Modal>
@@ -1944,7 +2030,8 @@ function Inventaire({ notify }) {
 
   return (
     <div>
-      <PageTitle title="Inventaire — stock par entrepôt" sub="Chaque matériel est suivi individuellement (numéro unique), sans notion de quantité globale." />
+      <PageTitle title="Inventaire — stock par entrepôt" sub="Chaque matériel est suivi individuellement (numéro unique), sans notion de quantité globale."
+        action={<button onClick={() => printInventaire(allProducts.filter((p) => !p.archived && !p.brouillon), warehouses)} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={16} /> Exporter l'inventaire (PDF)</button>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -2043,11 +2130,13 @@ function Inventaire({ notify }) {
 function Maintenance({ notify, mode }) {
   const [allProducts, setAllProducts] = useState([]);
   const [reservations, setReservations] = useState([]);
+  const [warehouses, setWarehouses] = useState([]);
+  const whName = (id) => warehouses.find((w) => w.id === id)?.name || "—";
 
   const reload = async () => {
     try {
-      const [prods, res] = await Promise.all([db.listProduits(), db.listReservations()]);
-      setAllProducts(prods); setReservations(res);
+      const [prods, res, whs] = await Promise.all([db.listProduits(), db.listReservations(), db.listEntrepots()]);
+      setAllProducts(prods); setReservations(res); setWarehouses(whs);
     } catch (e) {
       notify("Erreur de connexion à la base : " + e.message);
     }
@@ -2127,7 +2216,7 @@ function Maintenance({ notify, mode }) {
         title={mode === "revisions" ? "À réviser / réparer" : "Maintenance — état du parc"}
         sub={mode === "revisions" ? `${alerts.length} matériel(s) nécessitant une intervention` : "Réparations et révisions préventives du parc."}
         action={mode === "revisions" && alerts.length > 0 && (
-          <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={16} /> Exporter / Imprimer (PDF)</button>
+          <button onClick={() => printFicheReparation(products.filter((p) => p.maintStatus === "reparation"), whName)} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={16} /> Fiche de réparation (PDF)</button>
         )} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
