@@ -827,11 +827,78 @@ function ResList({ notify, go, onEditDraft }) {
   );
 }
 
+/* ---------- Pad de signature (doigt / souris) ---------- */
+function SignaturePad({ onChange, height = 150 }) {
+  const canvasRef = useRef(null);
+  const drawing = useRef(false);
+  const last = useRef({ x: 0, y: 0 });
+  const empty = useRef(true);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ratio = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, rect.width) * ratio;
+    canvas.height = Math.max(1, rect.height) * ratio;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(ratio, ratio);
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#0f172a";
+  }, []);
+  const pos = (e) => {
+    const rect = canvasRef.current.getBoundingClientRect();
+    const t = e.touches && e.touches[0] ? e.touches[0] : e;
+    return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+  };
+  const start = (e) => { e.preventDefault(); drawing.current = true; last.current = pos(e); };
+  const move = (e) => {
+    if (!drawing.current) return;
+    e.preventDefault();
+    const ctx = canvasRef.current.getContext("2d");
+    const p = pos(e);
+    ctx.beginPath();
+    ctx.moveTo(last.current.x, last.current.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    last.current = p;
+    empty.current = false;
+  };
+  const end = () => {
+    if (!drawing.current) return;
+    drawing.current = false;
+    if (onChange) onChange(empty.current ? null : canvasRef.current.toDataURL("image/png"));
+  };
+  const clear = () => {
+    const canvas = canvasRef.current;
+    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+    empty.current = true;
+    if (onChange) onChange(null);
+  };
+  return (
+    <div>
+      <canvas
+        ref={canvasRef}
+        style={{ width: "100%", height: height + "px", touchAction: "none" }}
+        className="rounded-lg border border-slate-300 bg-white"
+        onMouseDown={start} onMouseMove={move} onMouseUp={end} onMouseLeave={end}
+        onTouchStart={start} onTouchMove={move} onTouchEnd={end}
+      />
+      <div className="mt-1 flex items-center justify-between">
+        <span className="text-[11px] text-slate-400">Signez dans le cadre avec le doigt</span>
+        <button type="button" onClick={clear} className="text-xs font-medium text-slate-500 hover:text-slate-700">Effacer</button>
+      </div>
+    </div>
+  );
+}
+
 function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
   const [closing, setClosing] = useState(false);
   const [returnWh, setReturnWh] = useState("");
   const [bon, setBon] = useState(false);
-  useEffect(() => { setClosing(false); setBon(false); setReturnWh(res?.returnWh || ""); }, [res]);
+  const [sig, setSig] = useState(null);
+  useEffect(() => { setClosing(false); setBon(false); setSig(null); setReturnWh(res?.returnWh || ""); }, [res]);
   if (!res) return null;
   const { productName, patientName, whName } = helpers;
   const prod = store.products.find((p) => p.id === res.product);
@@ -864,7 +931,7 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
               <FileText size={15} className="text-rose-500" /><span className="plex-mono truncate">{res.pdf}</span>
             </div>
           )}
-          <button onClick={() => setBon(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <button onClick={() => { setSig(null); setBon(true); }} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <FileText size={15} /> Générer le bon de livraison
           </button>
         </div>
@@ -903,7 +970,7 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
         </div>
       </div>
 
-      <Modal open={bon} onClose={() => setBon(false)} title="Bon de livraison" wide>
+      <Modal open={bon} onClose={() => { setBon(false); setSig(null); }} title="Bon de livraison" wide>
         <div id="bon-livraison" className="rounded-lg border border-slate-200 p-5">
           <div className="mb-4 flex items-start justify-between border-b border-slate-100 pb-4">
             <div>
@@ -921,13 +988,16 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
             <div><div className="text-xs uppercase tracking-wide text-slate-400">Retour prévu</div><div className="text-slate-700">{res.returnWh ? whName(res.returnWh) : whName(res.warehouse)}</div></div>
           </div>
           {res.note && <div className="mt-4 border-t border-slate-100 pt-3 text-sm"><span className="text-xs uppercase tracking-wide text-slate-400">Note </span><span className="text-slate-600">{res.note}</span></div>}
-          <div className="mt-6 grid grid-cols-2 gap-8 border-t border-slate-100 pt-4 text-xs text-slate-400">
-            <div>Signature livreur<div className="mt-8 border-t border-slate-300" /></div>
-            <div>Signature client<div className="mt-8 border-t border-slate-300" /></div>
+          <div className="mt-6 grid grid-cols-1 gap-6 border-t border-slate-100 pt-4 sm:grid-cols-2">
+            <div className="text-xs text-slate-400">Signature livreur<div className="mt-12 border-t border-slate-300" /></div>
+            <div>
+              <div className="mb-1 text-xs text-slate-400">Signature client</div>
+              <SignaturePad onChange={setSig} />
+            </div>
           </div>
         </div>
         <div className="mt-4 flex justify-end">
-          <button onClick={() => printBonLivraison(res, prod, pat, helpers)} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={15} /> Générer le PDF</button>
+          <button onClick={() => printBonLivraison(res, prod, pat, helpers, sig)} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={15} /> Générer le PDF{sig ? " (signé)" : ""}</button>
         </div>
       </Modal>
     </Modal>
