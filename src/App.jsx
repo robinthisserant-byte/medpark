@@ -621,7 +621,9 @@ function printInventaire(products, warehouses) {
     + `<div class="foot">Total : ${products.length} matériel(s) répartis sur ${warehouses.length} entrepôt(s).</div>`;
   openPrintSheet("Inventaire — MedPark", inner);
 }
-function printBonLivraison(res, prod, pat, helpers, signature) {
+function printBonLivraison(res, prod, pat, helpers, sigs) {
+  const sigLivreur = sigs && sigs.livreur;
+  const signature = sigs && sigs.client;
   const { productName, patientName, whName } = helpers;
   const inner = sheetHeader("Bon de livraison", `Réf. ${res.id}`) + `
     <table>
@@ -633,7 +635,7 @@ function printBonLivraison(res, prod, pat, helpers, signature) {
       <tr><th>Retour prévu</th><td>${esc(res.returnWh ? whName(res.returnWh) : whName(res.warehouse))}</td></tr>
       ${res.note ? `<tr><th>Note</th><td>${esc(res.note)}</td></tr>` : ""}
     </table>
-    <div class="sign"><div class="line">Signature livreur</div><div class="line">Signature client${signature ? `<br><img src="${signature}" style="max-height:70px;margin-top:4px"/>` : ""}</div></div>`;
+    <div class="sign"><div class="line">Signature livreur${sigLivreur ? `<br><img src="${sigLivreur}" style="max-height:70px;margin-top:4px"/>` : ""}</div><div class="line">Signature client${signature ? `<br><img src="${signature}" style="max-height:70px;margin-top:4px"/>` : ""}</div></div>`;
   openPrintSheet("Bon de livraison — MedPark", inner);
 }
 
@@ -898,7 +900,8 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
   const [returnWh, setReturnWh] = useState("");
   const [bon, setBon] = useState(false);
   const [sig, setSig] = useState(null);
-  useEffect(() => { setClosing(false); setBon(false); setSig(null); setReturnWh(res?.returnWh || ""); }, [res]);
+  const [sigLiv, setSigLiv] = useState(null);
+  useEffect(() => { setClosing(false); setBon(false); setSig(null); setSigLiv(null); setReturnWh(res?.returnWh || ""); }, [res]);
   if (!res) return null;
   const { productName, patientName, whName } = helpers;
   const prod = store.products.find((p) => p.id === res.product);
@@ -931,7 +934,7 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
               <FileText size={15} className="text-rose-500" /><span className="plex-mono truncate">{res.pdf}</span>
             </div>
           )}
-          <button onClick={() => { setSig(null); setBon(true); }} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <button onClick={() => { setSig(null); setSigLiv(null); setBon(true); }} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <FileText size={15} /> Générer le bon de livraison
           </button>
         </div>
@@ -970,7 +973,7 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
         </div>
       </div>
 
-      <Modal open={bon} onClose={() => { setBon(false); setSig(null); }} title="Bon de livraison" wide>
+      <Modal open={bon} onClose={() => { setBon(false); setSig(null); setSigLiv(null); }} title="Bon de livraison" wide>
         <div id="bon-livraison" className="rounded-lg border border-slate-200 p-5">
           <div className="mb-4 flex items-start justify-between border-b border-slate-100 pb-4">
             <div>
@@ -989,7 +992,10 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
           </div>
           {res.note && <div className="mt-4 border-t border-slate-100 pt-3 text-sm"><span className="text-xs uppercase tracking-wide text-slate-400">Note </span><span className="text-slate-600">{res.note}</span></div>}
           <div className="mt-6 grid grid-cols-1 gap-6 border-t border-slate-100 pt-4 sm:grid-cols-2">
-            <div className="text-xs text-slate-400">Signature livreur<div className="mt-12 border-t border-slate-300" /></div>
+            <div>
+              <div className="mb-1 text-xs text-slate-400">Signature livreur</div>
+              <SignaturePad onChange={setSigLiv} />
+            </div>
             <div>
               <div className="mb-1 text-xs text-slate-400">Signature client</div>
               <SignaturePad onChange={setSig} />
@@ -997,7 +1003,7 @@ function ResDetail({ res, onClose, onEnd, onArchive, store, helpers }) {
           </div>
         </div>
         <div className="mt-4 flex justify-end">
-          <button onClick={() => printBonLivraison(res, prod, pat, helpers, sig)} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={15} /> Générer le PDF{sig ? " (signé)" : ""}</button>
+          <button onClick={() => printBonLivraison(res, prod, pat, helpers, { livreur: sigLiv, client: sig })} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"><FileText size={15} /> Générer le PDF{(sig || sigLiv) ? " (signé)" : ""}</button>
         </div>
       </Modal>
     </Modal>
