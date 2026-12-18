@@ -582,11 +582,44 @@ function sheetHeader(title, sub) {
   const co = esc(db.getEtablissementName() || "MedPark");
   return `<div class="hdr"><div><div class="co">${co}</div><div class="doc">${esc(title)}</div></div><div class="meta">Édité le ${fmtFR(TODAY)}${sub ? `<br>${esc(sub)}` : ""}</div></div>`;
 }
-function openPrintSheet(title, inner) {
+function openPrintSheet(title, inner, filename) {
   const w = window.open("", "_blank");
   if (!w) return false;
+  const fn = ((filename || title || "document").replace(/[^\w\-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "document") + ".pdf";
+  const extraCss = `
+    body{padding:0}
+    #sheet{padding:28px;max-width:900px;margin:0 auto}
+    .toolbar{position:sticky;top:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#0f766e;padding:10px 14px;z-index:10}
+    .tb-btn{border:0;border-radius:8px;padding:9px 15px;font-size:13px;font-weight:600;cursor:pointer;background:#fff;color:#0f766e}
+    .tb-primary{background:#042f2e;color:#fff}
+    .tb-st{color:#d1fae5;font-size:12px}
+    @media print{.toolbar{display:none}#sheet{padding:0;max-width:none}}
+  `;
+  const toolbar = `<div class="toolbar"><button id="dl" class="tb-btn tb-primary">⬇ Télécharger en PDF</button><button id="pr" class="tb-btn">🖨 Imprimer</button><span id="st" class="tb-st"></span></div>`;
+  const script = `(function(){
+    var fn=${JSON.stringify(fn)};
+    function load(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+    var ready=Promise.all([
+      load('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
+      load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+    ]);
+    document.getElementById('pr').onclick=function(){window.print();};
+    document.getElementById('dl').onclick=function(){
+      var st=document.getElementById('st');st.textContent='Préparation du PDF…';
+      ready.then(function(){return html2canvas(document.getElementById('sheet'),{scale:2,backgroundColor:'#ffffff',useCORS:true});})
+      .then(function(canvas){
+        var jsPDF=window.jspdf.jsPDF, pdf=new jsPDF('p','mm','a4');
+        var pw=pdf.internal.pageSize.getWidth(), ph=pdf.internal.pageSize.getHeight();
+        var iw=pw, ih=canvas.height*pw/canvas.width, img=canvas.toDataURL('image/jpeg',0.92);
+        var left=ih, pos=0;
+        pdf.addImage(img,'JPEG',0,pos,iw,ih); left-=ph;
+        while(left>0){pos-=ph;pdf.addPage();pdf.addImage(img,'JPEG',0,pos,iw,ih);left-=ph;}
+        pdf.save(fn); st.textContent='';
+      }).catch(function(){st.textContent='Téléchargement indisponible — utilisez « Imprimer » puis « Enregistrer en PDF ».';});
+    };
+  })();`;
   w.document.open();
-  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${SHEET_STYLES}</style></head><body>${inner}<scr` + `ipt>window.addEventListener('load',function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);});</scr` + `ipt></body></html>`);
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${SHEET_STYLES}${extraCss}</style></head><body>${toolbar}<div id="sheet">${inner}</div><scr` + `ipt>${script}</scr` + `ipt></body></html>`);
   w.document.close();
   return true;
 }
@@ -604,7 +637,7 @@ function printFicheReparation(items, whName) {
       <div class="sign"><div class="line">Travaux effectués / pièces changées</div><div class="line">Technicien · date</div></div>
     </div>`).join("");
   const inner = sheetHeader("Fiche de réparation", `${items.length} matériel(s) à réparer`) + (items.length ? cards : `<p class="empty">Aucun matériel en réparation.</p>`);
-  openPrintSheet("Fiche de réparation — MedPark", inner);
+  openPrintSheet("Fiche de réparation — MedPark", inner, "fiche-reparation");
 }
 function printInventaire(products, warehouses) {
   const whName = (id) => warehouses.find((w) => w.id === id)?.name || "—";
@@ -619,7 +652,7 @@ function printInventaire(products, warehouses) {
   const inner = sheetHeader("Inventaire du parc", `${products.length} matériel(s) · ${warehouses.length} entrepôt(s)`)
     + groups.map(section).join("")
     + `<div class="foot">Total : ${products.length} matériel(s) répartis sur ${warehouses.length} entrepôt(s).</div>`;
-  openPrintSheet("Inventaire — MedPark", inner);
+  openPrintSheet("Inventaire — MedPark", inner, "inventaire");
 }
 function printBonLivraison(res, prod, pat, helpers, sigs) {
   const sigLivreur = sigs && sigs.livreur;
@@ -636,7 +669,7 @@ function printBonLivraison(res, prod, pat, helpers, sigs) {
       ${res.note ? `<tr><th>Note</th><td>${esc(res.note)}</td></tr>` : ""}
     </table>
     <div class="sign"><div class="line">Signature livreur${sigLivreur ? `<br><img src="${sigLivreur}" style="max-height:70px;margin-top:4px"/>` : ""}</div><div class="line">Signature client${signature ? `<br><img src="${signature}" style="max-height:70px;margin-top:4px"/>` : ""}</div></div>`;
-  openPrintSheet("Bon de livraison — MedPark", inner);
+  openPrintSheet("Bon de livraison — MedPark", inner, "bon-livraison-" + res.id);
 }
 
 /* ---------- header bits ---------- */
@@ -3121,6 +3154,7 @@ function AdminApp({ onLogout }) {
   const [demandes, setDemandes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState("entreprises");   // entreprises | demandes
+  const [showArch, setShowArch] = useState(false);   // demandes : afficher les archivées
   const [sel, setSel] = useState(null);
   const [acces, setAcces] = useState([]);
   const [toast, setToast] = useState(null);
@@ -3201,7 +3235,15 @@ function AdminApp({ onLogout }) {
   };
 
   const traiterDemande = async (d, statut) => {
-    try { await db.setDemandeStatut(d.id, statut); setDemandes(await db.listDemandes()); notify(statut === "traitee" ? "Demande marquée traitée." : "Demande refusée."); }
+    try {
+      await db.setDemandeStatut(d.id, statut);
+      setDemandes(await db.listDemandes());
+      notify(statut === "traitee" ? "Demande marquée traitée." : statut === "refusee" ? "Demande refusée." : statut === "archivee" ? "Demande archivée." : "Demande remise dans la liste.");
+    } catch (e) { notify("Erreur : " + e.message); }
+  };
+  const supprimerDemande = async (d) => {
+    if (!window.confirm("Supprimer définitivement cette demande de « " + (d.entreprise || "sans nom") + " » ? Cette action est irréversible.")) return;
+    try { await db.deleteDemande(d.id); setDemandes(await db.listDemandes()); notify("Demande supprimée définitivement."); }
     catch (e) { notify("Erreur : " + e.message); }
   };
 
@@ -3217,7 +3259,9 @@ function AdminApp({ onLogout }) {
 
   const active = etbs.filter((e) => !e.archived);
   const nouvelles = demandes.filter((d) => d.statut === "nouvelle").length;
-  const demStatut = { nouvelle: { label: "Nouvelle", cls: "bg-amber-50 text-amber-700 ring-amber-600/20" }, traitee: { label: "Traitée", cls: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" }, refusee: { label: "Refusée", cls: "bg-slate-100 text-slate-500 ring-slate-400/20" } };
+  const archivees = demandes.filter((d) => d.statut === "archivee");
+  const demandesVisibles = demandes.filter((d) => (showArch ? d.statut === "archivee" : d.statut !== "archivee"));
+  const demStatut = { nouvelle: { label: "Nouvelle", cls: "bg-amber-50 text-amber-700 ring-amber-600/20" }, traitee: { label: "Traitée", cls: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" }, refusee: { label: "Refusée", cls: "bg-slate-100 text-slate-500 ring-slate-400/20" }, archivee: { label: "Archivée", cls: "bg-slate-100 text-slate-500 ring-slate-400/20" } };
 
   return (
     <div className="min-h-full w-full bg-slate-100">
@@ -3280,7 +3324,17 @@ function AdminApp({ onLogout }) {
                 <Empty icon={Inbox} msg="Aucune demande d'accès pour l'instant." />
               ) : (
                 <div className="space-y-3">
-                  {demandes.map((d) => {
+                  {(archivees.length > 0 || showArch) && (
+                    <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                      <span>{showArch ? `${archivees.length} demande(s) archivée(s)` : `${demandesVisibles.length} demande(s) active(s)`}</span>
+                      <button onClick={() => setShowArch(!showArch)} className="font-medium text-slate-600 hover:text-slate-800">
+                        {showArch ? "← Revenir aux demandes actives" : `Voir les archivées (${archivees.length})`}
+                      </button>
+                    </div>
+                  )}
+                  {demandesVisibles.length === 0 ? (
+                    <Empty icon={Inbox} msg={showArch ? "Aucune demande archivée." : "Aucune demande active."} />
+                  ) : demandesVisibles.map((d) => {
                     const ds = demStatut[d.statut] || demStatut.nouvelle;
                     return (
                       <div key={d.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -3300,10 +3354,18 @@ function AdminApp({ onLogout }) {
                           <div className="flex items-center gap-2"><Phone size={14} className="text-slate-400" /> {d.telephone || "—"}</div>
                         </div>
                         {d.message && <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">{d.message}</p>}
-                        <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                           <button onClick={() => openCreate(d)} className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800"><UserPlus size={14} /> Créer l'entreprise</button>
-                          {d.statut !== "traitee" && <button onClick={() => traiterDemande(d, "traitee")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50"><Check size={14} /> Marquer traitée</button>}
-                          {d.statut !== "refusee" && <button onClick={() => traiterDemande(d, "refusee")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-500 hover:bg-slate-50"><X size={14} /> Refuser</button>}
+                          {d.statut !== "archivee" ? (
+                            <>
+                              {d.statut !== "traitee" && <button onClick={() => traiterDemande(d, "traitee")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50"><Check size={14} /> Marquer traitée</button>}
+                              {d.statut !== "refusee" && <button onClick={() => traiterDemande(d, "refusee")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-500 hover:bg-slate-50"><X size={14} /> Refuser</button>}
+                              <button onClick={() => traiterDemande(d, "archivee")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-500 hover:bg-slate-50"><Archive size={14} /> Archiver</button>
+                            </>
+                          ) : (
+                            <button onClick={() => traiterDemande(d, "traitee")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50"><RotateCcw size={14} /> Désarchiver</button>
+                          )}
+                          <button onClick={() => supprimerDemande(d)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-medium text-rose-600 hover:bg-rose-50"><Trash2 size={14} /> Supprimer</button>
                         </div>
                       </div>
                     );
