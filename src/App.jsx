@@ -3530,6 +3530,7 @@ function LoginScreen({ onAuthed }) {
   // formulaire "Demander un accès"
   const [dem, setDem] = useState({ entreprise: "", dirigeant: "", email: "", telephone: "", nbAcces: 1, message: "" });
   const [demSent, setDemSent] = useState(false);
+  const [hp, setHp] = useState(""); // honeypot anti-spam : rempli par les bots, invisible pour un humain
   const setD = (k, v) => setDem((s) => ({ ...s, [k]: v }));
 
   const submit = async () => {
@@ -3550,6 +3551,8 @@ function LoginScreen({ onAuthed }) {
       return;
     }
     // mode === "demande"
+    // Honeypot : si ce champ caché est rempli, c'est un bot → on fait semblant d'accepter sans rien envoyer.
+    if (hp) { setDemSent(true); return; }
     if (!dem.entreprise.trim() || !dem.dirigeant.trim() || !dem.email.trim()) {
       setError("Renseignez au moins l'entreprise, le dirigeant et un email de contact."); return;
     }
@@ -3604,6 +3607,9 @@ function LoginScreen({ onAuthed }) {
               </div>
             ) : (
               <>
+                <div aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}>
+                  <label>Ne pas remplir ce champ<input type="text" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} /></label>
+                </div>
                 <Field label="Nom de l'entreprise"><input autoFocus value={dem.entreprise} onChange={(e) => setD("entreprise", e.target.value)} className={inputCls} placeholder="Ex : Loca Médical SARL" /></Field>
                 <Field label="Nom du dirigeant"><input value={dem.dirigeant} onChange={(e) => setD("dirigeant", e.target.value)} className={inputCls} placeholder="Ex : Jean Dupont" /></Field>
                 <Field label="Email de contact"><input type="email" value={dem.email} onChange={(e) => setD("email", e.target.value)} className={inputCls} placeholder="vous@entreprise.fr" /></Field>
