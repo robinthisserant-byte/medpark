@@ -561,9 +561,15 @@ export async function listDemandes() {
   }));
 }
 
-// Change le statut d'une demande : "nouvelle" | "traitee" | "refusee".
+// Change le statut d'une demande : "nouvelle" | "traitee" | "refusee" | "archivee".
 export async function setDemandeStatut(id, statut) {
   const { error } = await supabase.from("demandes_acces").update({ statut }).eq("id", id);
+  if (error) throw error;
+}
+
+// Supprime définitivement une demande (réservé à l'admin).
+export async function deleteDemande(id) {
+  const { error } = await supabase.from("demandes_acces").delete().eq("id", id);
   if (error) throw error;
 }
 
