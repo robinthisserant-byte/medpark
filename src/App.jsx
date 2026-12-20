@@ -2863,103 +2863,11 @@ function MonAbonnement({ notify, establishmentName, onChanged }) {
           )}
         </div>
 
-        <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-5">
-          <button onClick={openChange} className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"><Pencil size={15} /> Modifier le nombre d'accès</button>
-        </div>
-
-        <p className="mt-4 text-[11px] text-slate-400">Le paiement en ligne (carte bancaire, factures téléchargeables) sera activé prochainement. En attendant, pour toute question de facturation, contactez MedPark.</p>
-      </div>
-
-      <Modal open={open} onClose={() => setOpen(false)} title="Nombre d'accès">
-        <div className="rounded-xl bg-slate-50 p-4">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => setChoice((n) => Math.max(1, n - 1))} className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-white">−</button>
-            <span className="w-10 text-center text-xl font-semibold text-slate-800">{choice}</span>
-            <button type="button" onClick={() => setChoice((n) => Math.min(50, n + 1))} className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-white">+</button>
-            <span className="text-sm text-slate-400">× {euros(PRIX_PAR_ACCES_MOIS)}/mois</span>
-          </div>
-          <div className="mt-3 border-t border-slate-200 pt-3 text-sm text-slate-600">Nouveau total : <span className="font-semibold text-slate-800">{euros(mensuel(choice))} / mois</span></div>
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
-          <button onClick={() => setOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">Annuler</button>
-          <button disabled={choice === nb} onClick={saveChange} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white enabled:hover:bg-teal-800 disabled:opacity-40">Enregistrer</button>
-        </div>
-      </Modal>
-
-      {/* ---------- Zone sensible : résiliation / suppression ---------- */}
-      <div className="mt-6 rounded-xl border border-rose-200 bg-rose-50/40 p-6">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-rose-800"><AlertTriangle size={16} /> Zone sensible</h3>
-
-        {sub.statut === "annule" ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-slate-700">Abonnement résilié</p>
-              <p className="text-xs text-slate-500">L'accès au logiciel est bloqué. Vous pouvez le réactiver à tout moment.</p>
-            </div>
-            <button disabled={busy} onClick={doReactiver} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white enabled:hover:bg-emerald-700 disabled:opacity-40"><RotateCcw size={15} /> Réactiver mon abonnement</button>
-          </div>
-        ) : (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-slate-700">Résilier mon abonnement</p>
-              <p className="text-xs text-slate-500">Arrête l'abonnement et bloque l'accès au logiciel. Vos données sont conservées.</p>
-            </div>
-            <button disabled={busy} onClick={() => setResilOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-40">Résilier</button>
-          </div>
-        )}
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-rose-200 pt-4">
-          <div>
-            <p className="text-sm font-medium text-slate-700">Supprimer définitivement mon compte</p>
-            <p className="text-xs text-slate-500">Efface l'entreprise, tout son contenu et le compte de connexion. Action irréversible.</p>
-          </div>
-          <button onClick={() => { setDelStep(1); setDelText(""); setDelOpen(true); }} className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700"><Trash2 size={15} /> Supprimer mon compte</button>
+        <div className="mt-5 border-t border-slate-100 pt-5">
+          <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">Pour toute modification de votre abonnement (nombre d'accès, suspension, résiliation) ou pour une question de facturation, contactez MedPark : c'est votre interlocuteur qui met à jour votre offre.</p>
         </div>
       </div>
 
-      {/* modal résiliation */}
-      <Modal open={resilOpen} onClose={() => !busy && setResilOpen(false)} title="Résilier l'abonnement">
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600">Votre abonnement sera résilié et l'accès au logiciel sera bloqué pour tous vos accès. Vos données restent conservées et vous pourrez réactiver l'abonnement plus tard depuis cette page.</p>
-          <div className="flex justify-end gap-2">
-            <button onClick={() => setResilOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">Annuler</button>
-            <button disabled={busy} onClick={doResilier} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white enabled:hover:bg-rose-700 disabled:opacity-40">{busy ? "Veuillez patienter…" : "Résilier mon abonnement"}</button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* modal suppression de compte (double confirmation) */}
-      <Modal open={delOpen} onClose={() => !busy && setDelOpen(false)} title="Supprimer définitivement le compte">
-        {delStep === 1 ? (
-          <div className="space-y-4">
-            <div className="rounded-lg bg-rose-50 p-4 text-sm text-rose-800">
-              <p className="font-semibold">Cette action est irréversible.</p>
-              <p className="mt-1">En supprimant votre compte, vous effacez définitivement :</p>
-              <ul className="mt-2 list-disc space-y-0.5 pl-5">
-                <li>tout votre matériel et son inventaire</li>
-                <li>toutes les réservations et les transferts</li>
-                <li>tous les accès et leurs codes</li>
-                <li>votre entreprise et votre compte de connexion</li>
-              </ul>
-            </div>
-            <p className="text-sm text-slate-500">Personne ne pourra récupérer ces données. Êtes-vous sûr de vouloir continuer ?</p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setDelOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">Annuler</button>
-              <button onClick={() => setDelStep(2)} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700">Continuer</button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-600">Dernière étape. Pour confirmer, tapez le nom exact de votre entreprise :</p>
-            <p className="rounded-lg bg-slate-100 px-3 py-2 text-center text-sm font-semibold text-slate-800">{establishmentName}</p>
-            <input autoFocus value={delText} onChange={(e) => setDelText(e.target.value)} className={inputCls} placeholder="Nom de l'entreprise" />
-            <div className="flex justify-end gap-2">
-              <button disabled={busy} onClick={() => setDelStep(1)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40">Retour</button>
-              <button disabled={busy || delText.trim() !== (establishmentName || "").trim()} onClick={doDelete} className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white enabled:hover:bg-rose-700 disabled:opacity-40"><Trash2 size={15} /> {busy ? "Suppression…" : "Supprimer définitivement"}</button>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }
