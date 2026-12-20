@@ -501,7 +501,7 @@ function MainApp({ store, setStore, access, mode, onExit }) {
                   </button>
                 </div>
                 {isOpen && (
-                  <div className="ml-4 mt-0.5 space-y-0.5 border-l border-slate-100 pl-3">
+                  <div className="mp-reveal ml-4 mt-0.5 space-y-0.5 border-l border-slate-100 pl-3">
                     {sec.subs.map((sub) => (
                       <button
                         key={sub.id}
@@ -574,7 +574,7 @@ function MainApp({ store, setStore, access, mode, onExit }) {
       </main>
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">
+        <div className="mp-toast fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">
           {toast}
         </div>
       )}
@@ -620,13 +620,26 @@ function openPrintSheet(title, inner, filename) {
   const extraCss = `
     body{padding:0}
     #sheet{padding:28px;max-width:900px;margin:0 auto}
-    .toolbar{position:sticky;top:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#0f766e;padding:10px 14px;z-index:10}
-    .tb-btn{border:0;border-radius:8px;padding:9px 15px;font-size:13px;font-weight:600;cursor:pointer;background:#fff;color:#0f766e}
-    .tb-primary{background:#042f2e;color:#fff}
-    .tb-st{color:#d1fae5;font-size:12px}
-    @media print{.toolbar{display:none}#sheet{padding:0;max-width:none}}
+    .ov{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.35);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);transition:opacity .4s ease}
+    .ov.hide{opacity:0;pointer-events:none}
+    .choice{background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.28);padding:26px 24px;width:300px;max-width:90vw;text-align:center;animation:pop .45s cubic-bezier(.16,1,.3,1) both}
+    @keyframes pop{from{opacity:0;transform:translateY(18px) scale(.94)}to{opacity:1;transform:none}}
+    .choice .ic{width:52px;height:52px;border-radius:14px;background:#ecfdf5;color:#0f766e;display:grid;place-items:center;margin:0 auto 12px;font-size:26px}
+    .choice h3{margin:0 0 3px;font-size:16px;color:#0f172a}
+    .choice p{margin:0 0 16px;font-size:12px;color:#94a3b8;word-break:break-word}
+    .cbtn{width:100%;justify-content:center;display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer;font-weight:600;border-radius:11px;padding:12px;font-size:14px;margin-top:8px;transition:.15s}
+    .cprimary{background:#0f766e;color:#fff;box-shadow:0 8px 20px rgba(15,118,110,.3)}.cprimary:hover{background:#0b5a54}
+    .cghost{background:#fff;color:#334155;border:1px solid #e2e8f0}.cghost:hover{background:#f8fafc}
+    .clink{display:block;margin:14px auto 0;font-size:12px;color:#64748b;text-decoration:underline;cursor:pointer;background:none;border:0}
+    .fbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(160%);z-index:30;display:flex;gap:8px;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:8px;box-shadow:0 14px 34px rgba(0,0,0,.18);transition:transform .45s cubic-bezier(.16,1,.3,1)}
+    .fbar.show{transform:translateX(-50%) translateY(0)}
+    .fbtn{display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer;font-weight:600;border-radius:999px;padding:11px 20px;font-size:13px;transition:.15s}
+    .fprimary{background:#0f766e;color:#fff}.fprimary:hover{background:#0b5a54}
+    .fghost{background:#fff;color:#334155;border:1px solid #e2e8f0}.fghost:hover{background:#f8fafc}
+    .spin{width:15px;height:15px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;display:inline-block;animation:sp .7s linear infinite;vertical-align:-2px}
+    @keyframes sp{to{transform:rotate(360deg)}}
+    @media print{.ov,.fbar{display:none !important}#sheet{padding:0;max-width:none}}
   `;
-  const toolbar = `<div class="toolbar"><button id="dl" class="tb-btn tb-primary">⬇ Télécharger en PDF</button><button id="pr" class="tb-btn">🖨 Imprimer</button><span id="st" class="tb-st"></span></div>`;
   const script = `(function(){
     var fn=${JSON.stringify(fn)};
     function load(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
@@ -634,23 +647,33 @@ function openPrintSheet(title, inner, filename) {
       load('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
       load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
     ]);
-    document.getElementById('pr').onclick=function(){window.print();};
-    document.getElementById('dl').onclick=function(){
-      var st=document.getElementById('st');st.textContent='Préparation du PDF…';
+    var ov=document.getElementById('ov'), fbar=document.getElementById('fbar'), busy=false;
+    function reveal(){ if(ov){ ov.classList.add('hide'); setTimeout(function(){ov.style.display='none';},420); } fbar.classList.add('show'); }
+    function doPrint(){ window.print(); }
+    document.getElementById('see').onclick=reveal;
+    document.getElementById('pr').onclick=doPrint;
+    document.getElementById('pr2').onclick=doPrint;
+    function doDownload(btn){
+      if(busy) return; busy=true; var original=btn.innerHTML;
+      btn.innerHTML='<span class="spin"></span> Préparation du PDF…';
+      var t0=Date.now();
       ready.then(function(){return html2canvas(document.getElementById('sheet'),{scale:2,backgroundColor:'#ffffff',useCORS:true});})
       .then(function(canvas){
         var jsPDF=window.jspdf.jsPDF, pdf=new jsPDF('p','mm','a4');
         var pw=pdf.internal.pageSize.getWidth(), ph=pdf.internal.pageSize.getHeight();
         var iw=pw, ih=canvas.height*pw/canvas.width, img=canvas.toDataURL('image/jpeg',0.92);
-        var left=ih, pos=0;
-        pdf.addImage(img,'JPEG',0,pos,iw,ih); left-=ph;
+        var left=ih,pos=0; pdf.addImage(img,'JPEG',0,pos,iw,ih); left-=ph;
         while(left>0){pos-=ph;pdf.addPage();pdf.addImage(img,'JPEG',0,pos,iw,ih);left-=ph;}
-        pdf.save(fn); st.textContent='';
-      }).catch(function(){st.textContent='Téléchargement indisponible — utilisez « Imprimer » puis « Enregistrer en PDF ».';});
-    };
+        var wait=Math.max(0,650-(Date.now()-t0));
+        setTimeout(function(){ pdf.save(fn); btn.innerHTML='✓ PDF téléchargé';
+          setTimeout(function(){ btn.innerHTML=original; busy=false; reveal(); },1300); },wait);
+      }).catch(function(){ btn.innerHTML=original; busy=false; alert('Téléchargement indisponible. Utilisez « Imprimer » puis « Enregistrer en PDF ».'); });
+    }
+    document.getElementById('dl').onclick=function(){doDownload(this);};
+    document.getElementById('dl2').onclick=function(){doDownload(this);};
   })();`;
   w.document.open();
-  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${SHEET_STYLES}${extraCss}</style></head><body>${toolbar}<div id="sheet">${inner}</div><scr` + `ipt>${script}</scr` + `ipt></body></html>`);
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${SHEET_STYLES}${extraCss}</style></head><body><div id="sheet">${inner}</div><div class="ov" id="ov"><div class="choice"><div class="ic">📄</div><h3>Votre document est prêt</h3><p>${esc(title)}</p><button class="cbtn cprimary" id="dl">⬇ Télécharger en PDF</button><button class="cbtn cghost" id="pr">🖨 Imprimer</button><button class="clink" id="see">Voir le document</button></div></div><div class="fbar" id="fbar"><button class="fbtn fprimary" id="dl2">⬇ Télécharger en PDF</button><button class="fbtn fghost" id="pr2">🖨 Imprimer</button></div><scr` + `ipt>${script}</scr` + `ipt></body></html>`);
   w.document.close();
   return true;
 }
@@ -3454,7 +3477,7 @@ function AdminApp({ onLogout }) {
         </Modal>
       )}
 
-      {toast && <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}
+      {toast && <div className="mp-toast fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}
     </div>
   );
 }
@@ -3948,7 +3971,7 @@ function ManagerSpace({ establishmentName, onOpenApp, onSwitch, onLogout }) {
         </div>
       </Modal>
 
-      {toast && <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}
+      {toast && <div className="mp-toast fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}
     </div>
   );
 }
@@ -4076,6 +4099,14 @@ export default function App() {
       .pm-root .mp-loader { position:relative; width:72px; height:72px; display:grid; place-items:center; }
       .pm-root .mp-halo { position:absolute; inset:0; border-radius:50%; background:conic-gradient(from 0deg, rgba(45,212,191,0) 0 20%, #2dd4bf, #0f766e 92%, rgba(45,212,191,0)); -webkit-mask:radial-gradient(farthest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); mask:radial-gradient(farthest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); animation:mp-spin 1.1s linear infinite; }
       .pm-root .mp-loader img { width:42px; height:42px; object-fit:contain; animation:mp-breathe 1.9s cubic-bezier(.22,1,.36,1) infinite; }
+
+      @keyframes mp-reveal { from { opacity:0; max-height:0; transform:translateY(-4px); } to { opacity:1; max-height:420px; transform:none; } }
+      .pm-root .mp-reveal { overflow:hidden; animation: mp-reveal .4s cubic-bezier(.16,1,.3,1) both; }
+      @keyframes mp-toast { from { opacity:0; transform:translate(-50%,16px); } to { opacity:1; transform:translate(-50%,0); } }
+      .pm-root .mp-toast { animation: mp-toast .4s cubic-bezier(.16,1,.3,1) both; }
+      .pm-root [class*="ring-inset"] { transition: background-color .35s ease, color .35s ease, box-shadow .35s ease; }
+      .pm-root .mp-list > * { transition: box-shadow .2s ease, border-color .2s ease; }
+      .pm-root .mp-list > *:hover { box-shadow: 0 12px 26px rgba(0,0,0,.10); }
 
       @media (prefers-reduced-motion: reduce) {
         .pm-root *, .pm-root *::before, .pm-root *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
