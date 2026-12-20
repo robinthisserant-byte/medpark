@@ -218,6 +218,15 @@ function LogoMark({ size = 40, className = "" }) {
   );
 }
 
+function LogoLoader({ label = "Chargement…" }) {
+  return (
+    <div className="flex min-h-full w-full flex-col items-center justify-center gap-3 text-sm text-slate-400">
+      <div className="mp-loader"><div className="mp-halo" /><img src={MEDPARK_LOGO} alt="MedPark" /></div>
+      {label && <span>{label}</span>}
+    </div>
+  );
+}
+
 /* ---------- Scan caméra (QR + code-barres) ---------- */
 // Code "physique" d'un produit : son code-barres/QR personnalisé, sinon son identifiant.
 const produitCode = (p) => (p && (p.codeBarre || p.id)) || "";
@@ -309,8 +318,8 @@ function CameraScanner({ open, onClose, onResult, title = "Scanner un code" }) {
 function Modal({ open, onClose, title, children, wide }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-sm">
-      <div className={`mt-10 w-full ${wide ? "max-w-3xl" : "max-w-lg"} rounded-2xl bg-white shadow-xl ring-1 ring-slate-200`}>
+    <div className="mp-modal-back fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-sm">
+      <div className={`mp-modal-card mt-10 w-full ${wide ? "max-w-3xl" : "max-w-lg"} rounded-2xl bg-white shadow-xl ring-1 ring-slate-200`}>
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <h3 className="text-base font-semibold text-slate-800">{title}</h3>
           <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
@@ -520,7 +529,7 @@ function MainApp({ store, setStore, access, mode, onExit }) {
           )}
         </header>
 
-        <div className="flex-1 px-4 py-6 md:px-8">
+        <div key={view} className="mp-page flex-1 px-4 py-6 md:px-8">
           {view === "res-list" && <ResList notify={notify} go={setView} onEditDraft={(r) => { setResDraft(r); setView("res-new"); }} />}
           {view === "res-new" && <ResNew notify={notify} go={setView} draft={resDraft} onDone={() => setResDraft(null)} />}
           {view === "res-archive" && <ResArchive notify={notify} />}
@@ -3231,7 +3240,7 @@ function AdminApp({ onLogout }) {
               loading ? null : demandes.length === 0 ? (
                 <Empty icon={Inbox} msg="Aucune demande d'accès pour l'instant." />
               ) : (
-                <div className="space-y-3">
+                <div className="mp-list space-y-3">
                   {(archivees.length > 0 || showArch) && (
                     <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
                       <span>{showArch ? `${archivees.length} demande(s) archivée(s)` : `${demandesVisibles.length} demande(s) active(s)`}</span>
@@ -3659,7 +3668,7 @@ function ClientSpace({ store, setStore, profile, onLogout }) {
     );
   }
   if (loading) {
-    return <div className="flex h-full w-full items-center justify-center text-sm text-slate-400">Chargement…</div>;
+    return <LogoLoader />;
   }
   // Aucun accès -> créer le premier (gestionnaire)
   if (list.length === 0) {
@@ -4016,6 +4025,39 @@ export default function App() {
     style.textContent = `
       .pm-root, .pm-root * { font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif; }
       .pm-root .plex-mono { font-family: 'IBM Plex Mono', monospace; }
+
+      /* ---- Animations MedPark ---- */
+      @keyframes mp-fade { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+      @keyframes mp-rise { from { opacity:0; transform:translateY(14px) scale(.985); } to { opacity:1; transform:none; } }
+      @keyframes mp-back { from { opacity:0; } to { opacity:1; } }
+      @keyframes mp-card { from { opacity:0; transform:translateY(10px) scale(.96); } to { opacity:1; transform:none; } }
+      @keyframes mp-spin { to { transform:rotate(360deg); } }
+      @keyframes mp-breathe { 0%,100% { transform:scale(.9); opacity:.85; } 50% { transform:scale(1.06); opacity:1; } }
+
+      .pm-root button, .pm-root [role="button"] { transition: transform .12s cubic-bezier(.22,1,.36,1), box-shadow .2s ease, background-color .2s ease, color .15s ease; }
+      .pm-root button:active { transform: scale(.96); }
+
+      .pm-root .mp-page { animation: mp-fade .38s cubic-bezier(.16,1,.3,1) both; }
+      .pm-root .mp-modal-back { animation: mp-back .22s ease both; }
+      .pm-root .mp-modal-card { animation: mp-card .34s cubic-bezier(.16,1,.3,1) both; }
+
+      .pm-root .mp-list > * { animation: mp-rise .5s cubic-bezier(.16,1,.3,1) both; }
+      .pm-root .mp-list > *:nth-child(1){animation-delay:.02s}
+      .pm-root .mp-list > *:nth-child(2){animation-delay:.09s}
+      .pm-root .mp-list > *:nth-child(3){animation-delay:.16s}
+      .pm-root .mp-list > *:nth-child(4){animation-delay:.23s}
+      .pm-root .mp-list > *:nth-child(5){animation-delay:.30s}
+      .pm-root .mp-list > *:nth-child(6){animation-delay:.37s}
+      .pm-root .mp-list > *:nth-child(7){animation-delay:.44s}
+      .pm-root .mp-list > *:nth-child(8){animation-delay:.51s}
+
+      .pm-root .mp-loader { position:relative; width:72px; height:72px; display:grid; place-items:center; }
+      .pm-root .mp-halo { position:absolute; inset:0; border-radius:50%; background:conic-gradient(from 0deg, rgba(45,212,191,0) 0 20%, #2dd4bf, #0f766e 92%, rgba(45,212,191,0)); -webkit-mask:radial-gradient(farthest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); mask:radial-gradient(farthest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); animation:mp-spin 1.1s linear infinite; }
+      .pm-root .mp-loader img { width:42px; height:42px; object-fit:contain; animation:mp-breathe 1.9s cubic-bezier(.22,1,.36,1) infinite; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .pm-root *, .pm-root *::before, .pm-root *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
+      }
     `;
     document.head.appendChild(style);
     return () => { link.remove(); style.remove(); };
@@ -4051,7 +4093,7 @@ export default function App() {
   if (recovery) {
     content = <ResetPassword onDone={() => { setRecovery(false); loadProfile(); }} />;
   } else if (auth.status === "loading") {
-    content = <div className="flex min-h-full w-full items-center justify-center text-sm text-slate-400">Chargement…</div>;
+    content = <LogoLoader />;
   } else if (auth.status === "out") {
     content = <LoginScreen onAuthed={loadProfile} />;
   } else {
