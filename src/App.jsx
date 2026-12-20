@@ -3125,8 +3125,8 @@ function AdminApp({ onLogout }) {
     setCreateOpen(true);
   };
   const submitCreate = async () => {
-    if (!cf.companyName.trim() || !cf.email.trim() || cf.password.length < 6 || !cf.codeGestionnaire.trim()) {
-      notify("Renseignez le nom, un email, un mot de passe (6 car. min) et le code gestionnaire."); return;
+    if (!cf.companyName.trim() || !cf.email.trim() || cf.password.length < 8 || !cf.codeGestionnaire.trim()) {
+      notify("Renseignez le nom, un email, un mot de passe (8 car. min) et le code gestionnaire."); return;
     }
     setBusy(true);
     try {
@@ -3373,7 +3373,7 @@ function AdminApp({ onLogout }) {
             <Field label="Nom de l'entreprise"><input value={cf.companyName} onChange={(e) => setC("companyName", e.target.value)} className={inputCls} placeholder="Loca Médical SARL" /></Field>
             <Field label="Nombre d'accès"><input type="number" min="1" value={cf.nbAcces} onChange={(e) => setC("nbAcces", e.target.value)} className={inputCls} /></Field>
             <Field label="Email de connexion"><input type="email" value={cf.email} onChange={(e) => setC("email", e.target.value)} className={inputCls} placeholder="contact@entreprise.fr" /></Field>
-            <Field label="Mot de passe" hint="6 caractères minimum."><input value={cf.password} onChange={(e) => setC("password", e.target.value)} className={inputCls} placeholder="à communiquer au client" /></Field>
+            <Field label="Mot de passe" hint="8 caractères minimum."><input value={cf.password} onChange={(e) => setC("password", e.target.value)} className={inputCls} placeholder="à communiquer au client" /></Field>
             <Field label="Code gestionnaire" hint="Le code du dirigeant pour gérer les accès."><input value={cf.codeGestionnaire} onChange={(e) => setC("codeGestionnaire", e.target.value)} className={`${inputCls} plex-mono tracking-widest`} placeholder="Ex : 4821" /></Field>
             <Field label="Tarif annuel (€)"><input type="number" min="0" value={cf.tarifAnnuel} onChange={(e) => setC("tarifAnnuel", e.target.value)} className={inputCls} placeholder="Ex : 1200" /></Field>
             <Field label="Date de renouvellement"><input type="date" value={cf.renouvellement} onChange={(e) => setC("renouvellement", e.target.value)} className={inputCls} /></Field>
@@ -3542,7 +3542,7 @@ function LoginScreen({ onAuthed }) {
                   <div className="mt-0.5 text-[11px] text-slate-400">1 200 € + {dem.nbAcces} × 150 € = {(1200 + 150 * dem.nbAcces).toLocaleString("fr-FR")} € · tarif indicatif, confirmé ensemble.</div>
                 </div>
                 <Field label="Message (facultatif)">
-                  <p className="mb-1.5 text-xs font-semibold text-rose-600">Merci d'indiquer le mot de passe souhaité ainsi que le code du premier accès souhaité, afin que je puisse créer le compte et vous les communiquer en retour, avec les codes d'accès du compte.</p>
+                  <p className="mb-1.5 text-xs font-semibold text-rose-600">Important : dans votre message ci-dessous, précisez deux choses — (1) le mot de passe que vous souhaitez pour vous connecter, et (2) un code d'accès de votre choix (le code personnel de votre premier utilisateur, le « gestionnaire »). Je créerai le compte avec ces informations et vous les confirmerai en retour.</p>
                   <textarea value={dem.message} onChange={(e) => setD("message", e.target.value)} rows={3} className={inputCls} placeholder="Mot de passe souhaité, code du premier accès souhaité, et toute question…" />
                 </Field>
                 {error && <p className="text-sm text-rose-600">{error}</p>}
@@ -3947,7 +3947,7 @@ function ResetPassword({ onDone }) {
   const [ok, setOk] = useState(false);
 
   const submit = async () => {
-    if (pw.length < 6) { setErr("6 caractères minimum."); return; }
+    if (pw.length < 8) { setErr("8 caractères minimum."); return; }
     if (pw !== pw2) { setErr("Les deux mots de passe ne correspondent pas."); return; }
     setBusy(true); setErr("");
     try { await db.updatePassword(pw); setOk(true); }
@@ -3969,7 +3969,7 @@ function ResetPassword({ onDone }) {
             </>
           ) : (
             <>
-              <Field label="Nouveau mot de passe" hint="6 caractères minimum.">
+              <Field label="Nouveau mot de passe" hint="8 caractères minimum.">
                 <input autoFocus type="password" value={pw} onChange={(e) => setPw(e.target.value)} className={inputCls} placeholder="••••••••" />
               </Field>
               <Field label="Confirmer le mot de passe">
