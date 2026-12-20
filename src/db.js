@@ -588,38 +588,29 @@ export async function listEtablissementsAdmin() {
   }));
 }
 
-// Admin : crée une entreprise de A à Z (compte de connexion + 1er accès
-// gestionnaire) sans toucher à la session de l'admin (client jetable).
+// Admin : crée une entreprise de A à Z (compte de connexion + établissement +
+// 1er accès gestionnaire). La création se fait CÔTÉ SERVEUR via une Edge
+// Function Supabase ("creer-entreprise") qui utilise la clé service_role
+// gardée sur le serveur. Les tables membres/etablissements sont ainsi
+// verrouillées : un client ne peut plus s'y auto-inscrire ni s'auto-promouvoir.
 export async function adminCreerEntreprise({ companyName, email, password, nbAcces, codeGestionnaire, tarifAnnuel, renouvellement }) {
-  const tmp = createScopedClient();
-  try {
-    const { data, error } = await tmp.auth.signUp({ email, password });
-    if (error) throw error;
-    if (!data.session) throw new Error("Désactivez « Confirm email » dans Supabase pour pouvoir créer les comptes.");
-    const etbId = (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : undefined;
-    const base = (companyName || "entreprise").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "entreprise";
-    const slug = base + "-" + Math.random().toString(36).slice(2, 6);
-    const code = "ETB-" + Math.floor(1000 + Math.random() * 8999);
-    const { error: e2 } = await tmp.from("etablissements").insert({
-      id: etbId, nom: companyName, identifiant: slug, code, archived: false,
-      nb_acces: nbAcces || 1, abo_statut: "actif",
-      tarif_annuel: tarifAnnuel != null && tarifAnnuel !== "" ? Number(tarifAnnuel) : null,
-      date_renouvellement: renouvellement || null,
-    });
-    if (e2) throw e2;
-    const { error: e3 } = await tmp.from("membres").insert({
-      user_id: data.user.id, role: "client", etablissement_id: etbId, sections: ALL_SECTIONS, label: companyName,
-    });
-    if (e3) throw e3;
-    const identA = base.slice(0, 20) + "-" + Math.random().toString(36).slice(2, 5);
-    const { error: e4 } = await tmp.from("acces").insert({
-      etablissement_id: etbId, nom: "Gestionnaire", code: String(codeGestionnaire || "").trim(),
-      identifiant: identA, droits: ALL_SECTIONS, archived: false, gestionnaire: true,
-    });
-    if (e4) throw e4;
-  } finally {
-    try { await tmp.auth.signOut(); } catch (e) {}
+  const { data, error } = await supabase.functions.invoke("creer-entreprise", {
+    body: {
+      companyName, email, password,
+      nbAcces: nbAcces || 1,
+      codeGestionnaire,
+      tarifAnnuel: tarifAnnuel != null && tarifAnnuel !== "" ? Number(tarifAnnuel) : null,
+      renouvellement: renouvellement || null,
+    },
+  });
+  // Récupère le message d'erreur renvoyé par la fonction, s'il y en a un.
+  if (error) {
+    let msg = error.message || "Création impossible.";
+    try { const ctx = error.context && (await error.context.json()); if (ctx && ctx.error) msg = ctx.error; } catch (e) {}
+    throw new Error(msg);
   }
+  if (data && data.error) throw new Error(data.error);
+  return data;
 }
 
 // Admin : enregistre le tarif annuel et la date de renouvellement d'une entreprise.
