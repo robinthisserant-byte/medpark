@@ -3121,7 +3121,7 @@ function AdminApp({ onLogout }) {
   };
 
   const openCreate = (d) => {
-    setCf(d ? { ...emptyCreate, companyName: d.entreprise || "", email: d.email || "", nbAcces: d.nbAcces || 1 } : emptyCreate);
+    setCf(d ? { ...emptyCreate, companyName: d.entreprise || "", email: d.email || "", nbAcces: d.nbAcces || 1, password: d.mdpSouhaite || "", codeGestionnaire: d.codeGest || "" } : emptyCreate);
     setCreateOpen(true);
   };
   const submitCreate = async () => {
@@ -3261,6 +3261,12 @@ function AdminApp({ onLogout }) {
                           <div className="flex items-center gap-2"><Mail size={14} className="text-slate-400" /> {d.email ? <a href={`mailto:${d.email}`} className="text-teal-700 hover:underline">{d.email}</a> : "—"}</div>
                           <div className="flex items-center gap-2"><Phone size={14} className="text-slate-400" /> {d.telephone || "—"}</div>
                         </div>
+                        {(d.mdpSouhaite || d.codeGest) && (
+                          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-teal-50/60 px-3 py-2 text-xs text-slate-600">
+                            {d.mdpSouhaite && <span>Mot de passe souhaité : <span className="font-semibold text-slate-800">{d.mdpSouhaite}</span></span>}
+                            {d.codeGest && <span>Code gestionnaire souhaité : <span className="font-semibold text-slate-800">{d.codeGest}</span></span>}
+                          </div>
+                        )}
                         {d.message && <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">{d.message}</p>}
                         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                           <button onClick={() => openCreate(d)} className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800"><UserPlus size={14} /> Créer l'entreprise</button>
@@ -3436,7 +3442,7 @@ function LoginScreen({ onAuthed }) {
   const [forgotSent, setForgotSent] = useState(false);
 
   // formulaire "Demander un accès"
-  const [dem, setDem] = useState({ entreprise: "", dirigeant: "", email: "", telephone: "", nbAcces: 1, message: "" });
+  const [dem, setDem] = useState({ entreprise: "", dirigeant: "", email: "", telephone: "", nbAcces: 1, mdpSouhaite: "", codeGest: "", message: "" });
   const [demSent, setDemSent] = useState(false);
   const [hp, setHp] = useState(""); // honeypot anti-spam : rempli par les bots, invisible pour un humain
   const setD = (k, v) => setDem((s) => ({ ...s, [k]: v }));
@@ -3479,6 +3485,7 @@ function LoginScreen({ onAuthed }) {
             Email: dem.email, Telephone: dem.telephone,
             "Nombre d'acces souhaites": dem.nbAcces,
             "Tarif estime": (1200 + 150 * dem.nbAcces).toLocaleString("fr-FR") + " EUR/an (1200 + " + dem.nbAcces + " x 150)",
+            "Mot de passe souhaite": dem.mdpSouhaite, "Code gestionnaire souhaite": dem.codeGest,
             Message: dem.message,
           }),
         });
@@ -3511,7 +3518,7 @@ function LoginScreen({ onAuthed }) {
                 <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-emerald-50 text-emerald-600"><Check size={22} /></div>
                 <p className="text-sm font-medium text-slate-800">Demande envoyée !</p>
                 <p className="mt-1 text-sm text-slate-500">Merci. Nous revenons vers vous rapidement par email pour la suite et le tarif.</p>
-                <button onClick={() => { setMode("login"); setDemSent(false); setDem({ entreprise: "", dirigeant: "", email: "", telephone: "", nbAcces: 1, message: "" }); }} className="mt-4 text-xs text-slate-500 underline hover:text-slate-700">← Retour à la connexion</button>
+                <button onClick={() => { setMode("login"); setDemSent(false); setDem({ entreprise: "", dirigeant: "", email: "", telephone: "", nbAcces: 1, mdpSouhaite: "", codeGest: "", message: "" }); }} className="mt-4 text-xs text-slate-500 underline hover:text-slate-700">← Retour à la connexion</button>
               </div>
             ) : (
               <>
@@ -3541,9 +3548,14 @@ function LoginScreen({ onAuthed }) {
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-400">1 200 € + {dem.nbAcces} × 150 € = {(1200 + 150 * dem.nbAcces).toLocaleString("fr-FR")} € · tarif indicatif, confirmé ensemble.</div>
                 </div>
+                <Field label="Mot de passe souhaité" hint="8 caractères minimum. Vous pourrez le changer ensuite.">
+                  <input value={dem.mdpSouhaite} onChange={(e) => setD("mdpSouhaite", e.target.value)} className={inputCls} placeholder="Le mot de passe pour vous connecter" />
+                </Field>
+                <Field label="Code d'accès gestionnaire souhaité" hint="Le code personnel de votre premier utilisateur (le « gestionnaire »).">
+                  <input value={dem.codeGest} onChange={(e) => setD("codeGest", e.target.value)} className={inputCls} placeholder="Un code de votre choix" />
+                </Field>
                 <Field label="Message (facultatif)">
-                  <p className="mb-1.5 text-xs font-semibold text-rose-600">Important : dans votre message ci-dessous, précisez deux choses — (1) le mot de passe que vous souhaitez pour vous connecter, et (2) un code d'accès de votre choix (le code personnel de votre premier utilisateur, le « gestionnaire »). Je créerai le compte avec ces informations et vous les confirmerai en retour.</p>
-                  <textarea value={dem.message} onChange={(e) => setD("message", e.target.value)} rows={3} className={inputCls} placeholder="Mot de passe souhaité, code du premier accès souhaité, et toute question…" />
+                  <textarea value={dem.message} onChange={(e) => setD("message", e.target.value)} rows={3} className={inputCls} placeholder="Une question, une précision…" />
                 </Field>
                 {error && <p className="text-sm text-rose-600">{error}</p>}
                 <button onClick={submit} disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white enabled:hover:bg-teal-800 disabled:opacity-40"><Send size={15} /> {busy ? "Envoi…" : "Envoyer ma demande"}</button>
