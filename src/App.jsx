@@ -227,6 +227,28 @@ function LogoLoader({ label = "Chargement…" }) {
   );
 }
 
+function AnimatedNumber({ value, format = (n) => Math.round(n).toLocaleString("fr-FR"), duration = 650 }) {
+  const [disp, setDisp] = useState(value);
+  const fromRef = useRef(value);
+  const rafRef = useRef(0);
+  useEffect(() => {
+    const from = fromRef.current, to = value;
+    if (from === to) { setDisp(to); return; }
+    const start = performance.now();
+    cancelAnimationFrame(rafRef.current);
+    const tick = (now) => {
+      const p = Math.min(1, (now - start) / duration);
+      const e = 1 - Math.pow(1 - p, 3);
+      setDisp(from + (to - from) * e);
+      if (p < 1) rafRef.current = requestAnimationFrame(tick);
+      else fromRef.current = to;
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [value, duration]);
+  return <>{format(disp)}</>;
+}
+
 /* ---------- Scan caméra (QR + code-barres) ---------- */
 // Code "physique" d'un produit : son code-barres/QR personnalisé, sinon son identifiant.
 const produitCode = (p) => (p && (p.codeBarre || p.id)) || "";
@@ -3553,7 +3575,7 @@ function LoginScreen({ onAuthed }) {
                   <div className="mt-0.5">Licence : 1 200 € / an, puis 150 € par accès / an.</div>
                   <div className="mt-1.5 flex items-center justify-between border-t border-teal-100 pt-1.5">
                     <span>Pour {dem.nbAcces} accès :</span>
-                    <span className="text-sm font-semibold text-teal-800">{(1200 + 150 * dem.nbAcces).toLocaleString("fr-FR")} € / an</span>
+                    <span className="text-sm font-semibold text-teal-800"><AnimatedNumber value={1200 + 150 * dem.nbAcces} /> € / an</span>
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-400">1 200 € + {dem.nbAcces} × 150 € = {(1200 + 150 * dem.nbAcces).toLocaleString("fr-FR")} € · tarif indicatif, confirmé ensemble.</div>
                 </div>
@@ -4027,29 +4049,29 @@ export default function App() {
       .pm-root .plex-mono { font-family: 'IBM Plex Mono', monospace; }
 
       /* ---- Animations MedPark ---- */
-      @keyframes mp-fade { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+      @keyframes mp-fade { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
       @keyframes mp-rise { from { opacity:0; transform:translateY(14px) scale(.985); } to { opacity:1; transform:none; } }
       @keyframes mp-back { from { opacity:0; } to { opacity:1; } }
-      @keyframes mp-card { from { opacity:0; transform:translateY(10px) scale(.96); } to { opacity:1; transform:none; } }
+      @keyframes mp-card { from { opacity:0; transform:translateY(16px) scale(.94); } to { opacity:1; transform:none; } }
       @keyframes mp-spin { to { transform:rotate(360deg); } }
       @keyframes mp-breathe { 0%,100% { transform:scale(.9); opacity:.85; } 50% { transform:scale(1.06); opacity:1; } }
 
       .pm-root button, .pm-root [role="button"] { transition: transform .12s cubic-bezier(.22,1,.36,1), box-shadow .2s ease, background-color .2s ease, color .15s ease; }
       .pm-root button:active { transform: scale(.96); }
 
-      .pm-root .mp-page { animation: mp-fade .38s cubic-bezier(.16,1,.3,1) both; }
-      .pm-root .mp-modal-back { animation: mp-back .22s ease both; }
-      .pm-root .mp-modal-card { animation: mp-card .34s cubic-bezier(.16,1,.3,1) both; }
+      .pm-root .mp-page { animation: mp-fade .62s cubic-bezier(.16,1,.3,1) both; }
+      .pm-root .mp-modal-back { animation: mp-back .34s ease both; }
+      .pm-root .mp-modal-card { animation: mp-card .52s cubic-bezier(.16,1,.3,1) both; }
 
-      .pm-root .mp-list > * { animation: mp-rise .5s cubic-bezier(.16,1,.3,1) both; }
+      .pm-root .mp-list > * { animation: mp-rise .66s cubic-bezier(.16,1,.3,1) both; }
       .pm-root .mp-list > *:nth-child(1){animation-delay:.02s}
-      .pm-root .mp-list > *:nth-child(2){animation-delay:.09s}
-      .pm-root .mp-list > *:nth-child(3){animation-delay:.16s}
-      .pm-root .mp-list > *:nth-child(4){animation-delay:.23s}
-      .pm-root .mp-list > *:nth-child(5){animation-delay:.30s}
-      .pm-root .mp-list > *:nth-child(6){animation-delay:.37s}
-      .pm-root .mp-list > *:nth-child(7){animation-delay:.44s}
-      .pm-root .mp-list > *:nth-child(8){animation-delay:.51s}
+      .pm-root .mp-list > *:nth-child(2){animation-delay:.11s}
+      .pm-root .mp-list > *:nth-child(3){animation-delay:.22s}
+      .pm-root .mp-list > *:nth-child(4){animation-delay:.33s}
+      .pm-root .mp-list > *:nth-child(5){animation-delay:.44s}
+      .pm-root .mp-list > *:nth-child(6){animation-delay:.55s}
+      .pm-root .mp-list > *:nth-child(7){animation-delay:.66s}
+      .pm-root .mp-list > *:nth-child(8){animation-delay:.77s}
 
       .pm-root .mp-loader { position:relative; width:72px; height:72px; display:grid; place-items:center; }
       .pm-root .mp-halo { position:absolute; inset:0; border-radius:50%; background:conic-gradient(from 0deg, rgba(45,212,191,0) 0 20%, #2dd4bf, #0f766e 92%, rgba(45,212,191,0)); -webkit-mask:radial-gradient(farthest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); mask:radial-gradient(farthest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); animation:mp-spin 1.1s linear infinite; }
