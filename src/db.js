@@ -545,7 +545,9 @@ export async function createDemandeAcces(f) {
   const { error } = await supabase.from("demandes_acces").insert({
     entreprise: f.entreprise || null, dirigeant: f.dirigeant || null,
     email: f.email || null, telephone: f.telephone || null,
-    nb_acces: f.nbAcces ? Number(f.nbAcces) : null, message: f.message || null,
+    nb_acces: f.nbAcces ? Number(f.nbAcces) : null,
+    mdp_souhaite: f.mdpSouhaite || null, code_gestionnaire: f.codeGest || null,
+    message: f.message || null,
   });
   if (error) throw error;
 }
@@ -557,6 +559,7 @@ export async function listDemandes() {
   return (data || []).map((d) => ({
     id: d.id, createdAt: d.created_at, entreprise: d.entreprise || "", dirigeant: d.dirigeant || "",
     email: d.email || "", telephone: d.telephone || "", nbAcces: d.nb_acces || null,
+    mdpSouhaite: d.mdp_souhaite || "", codeGest: d.code_gestionnaire || "",
     message: d.message || "", statut: d.statut || "nouvelle",
   }));
 }
